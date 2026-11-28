@@ -104,12 +104,13 @@ Lux.
 | `GlobalMaxPool`, `GlobalMeanPool`, `GlobalLPPool`, `AdaptiveMaxPool`, `AdaptiveMeanPool`, `AdaptiveLPPool` | supported | generic Lux code |
 | `FluxLayer`, `SimpleChainsLayer` | not applicable | wrap other frameworks' models |
 
-## Tenferro.jl internals still used
+## Tenferro.jl API used
 
-TenferroLux uses only Tenferro's public API (`EagerTensor`, `TracedTensor`, `AutoTenferro`,
-`AutoTenferroTraced`, `Tenferro.constant`, the array/NNlib interface), except
-`Tenferro.EagerScalar`, the (non-public) type of eager scalar results such as `sum(x)`,
-which is dispatched on to convert scalars left in returned states/stats to numbers.
+TenferroLux uses only Tenferro's public API: `EagerTensor`, `TracedTensor`, `EagerScalar`
+(eager scalar results such as `sum(x)`, converted to numbers when left in returned
+states/stats), `AutoTenferro`, `AutoTenferroTraced`, `Tenferro.constant`,
+`Tenferro.DifferentiableElement` (which model inputs become constant tensors), and the
+array/NNlib interface.
 
 ## Limitations
 

@@ -11,9 +11,6 @@ const TensorOrArray = Union{TensorType,AbstractArray}
 # by Lux); Lux's `recursive_eltype` needs its own method.
 Lux.recursive_eltype(x::TensorType, ::Static.StaticBool) = eltype(x)
 
-"Element types of differentiable tensors."
-const ADElement = Union{Float32,Float64,ComplexF32,ComplexF64}
-
 # A constant tensor in the context of `ref` (tensors pass through).
 _constant(ref::TensorType, x::AbstractArray) = Tenferro.constant(ref, x)
 _constant(::TensorType, x::TensorType) = x
@@ -48,8 +45,8 @@ _first_tensor(x) = nothing
 
 # Floating-point arrays of the model input become constant tensors; everything else
 # (integer indices, Bool masks, numbers, ...) is passed unchanged.
-_tensorize(ref, x::AbstractArray{<:ADElement}) = _constant(ref, x)
-_tensorize(ref, x::AbstractArray{<:AbstractArray{<:ADElement}}) =
+_tensorize(ref, x::AbstractArray{<:Tenferro.DifferentiableElement}) = _constant(ref, x)
+_tensorize(ref, x::AbstractArray{<:AbstractArray{<:Tenferro.DifferentiableElement}}) =
     map(v -> _tensorize(ref, v), x)
 _tensorize(ref, x::Union{Tuple,NamedTuple}) = map(v -> _tensorize(ref, v), x)
 _tensorize(ref, x) = x
