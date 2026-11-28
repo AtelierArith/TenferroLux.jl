@@ -11,15 +11,17 @@ _bias_shape(x, b) = ndims(x) == 1 ? (length(b),) : ntuple(i -> i == ndims(x) - 1
 _add_bias(x, ::Nothing) = x
 _add_bias(x, b) = x .+ reshape(b, _bias_shape(x, b))
 
-"`W * x .+ b` for a weight matrix and a matrix input, either of which may be a tensor."
-_dense(W, x, b) = _add_bias(W * x, b)
+"`W * x .+ b` for a weight matrix and a vector or matrix input, either of which may be a tensor."
+_dense(W, x, b) = Tenferro.dense(identity, W, x, b)
 
 const _OptVector = Union{Nothing,TensorVector,AbstractVector}
 
+# One native kernel (and native derivatives) for `identity` and `relu`; Tenferro composes
+# the other activations.
 API.fused_dense_bias_activation(σ::F, W::TensorMatrix, x::Union{TensorMatrix,AbstractMatrix}, b::_OptVector) where {F} =
-    _act(σ, _dense(W, x, b))
+    Tenferro.dense(σ, W, x, b)
 API.fused_dense_bias_activation(σ::F, W::AbstractMatrix, x::TensorMatrix, b::_OptVector) where {F} =
-    _act(σ, _dense(W, x, b))
+    Tenferro.dense(σ, W, x, b)
 
 API.bias_activation(σ::F, x::TensorType, b::_OptVector) where {F} = _act(σ, _add_bias(x, b))
 API.bias_activation!!(σ::F, x::TensorType, b::_OptVector) where {F} = _act(σ, _add_bias(x, b))

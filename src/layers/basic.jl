@@ -36,10 +36,10 @@ _index(i) = i
 (s::Lux.SelectDim)(x::TensorType, _, st::NamedTuple) = selectdim(x, _index(s.dim), _index(s.index)), st
 
 # Dense on vectors, matrices and higher-rank inputs (features along dimension 1).
+# `Tenferro.dense` runs identity and relu layers as one native kernel.
 function _apply_dense(σ::F, W, x, b) where {F}
-    ndims(x) == 2 && return _act(σ, _dense(W, x, b))
-    ndims(x) == 1 && return vec(_act(σ, _dense(W, reshape(x, :, 1), b)))
-    y = _act(σ, _dense(W, reshape(x, size(x, 1), :), b))
+    ndims(x) <= 2 && return Tenferro.dense(σ, W, x, b)
+    y = Tenferro.dense(σ, W, reshape(x, size(x, 1), :), b)
     return reshape(y, size(y, 1), size(x)[2:end]...)
 end
 

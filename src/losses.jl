@@ -3,15 +3,12 @@
 """
     logitcrossentropy(ŷ, y)
 
-Mean softmax cross-entropy over the last dimension. `ŷ` are logits
-(`nclasses × batch`), `y` a one-hot (or probability) matrix of the same shape.
-Equivalent to `Lux.CrossEntropyLoss(; logits=Val(true))`.
+Mean softmax cross-entropy with classes along the first dimension, averaged over all
+other entries (columns). `ŷ` are `Float32` or `Float64` logits (`nclasses × batch...`),
+`y` one-hot (or probability) targets of the same shape. Equivalent to
+`Lux.CrossEntropyLoss(; logits=Val(true))`; computed by `Tenferro.logitcrossentropy`.
 """
-function logitcrossentropy(ŷ::TensorType, y)
-    T = eltype(ŷ)
-    y′ = y isa AbstractArray ? convert(AbstractArray{T}, y) : y
-    return -sum(y′ .* NNlib.logsoftmax(ŷ; dims=1)) / T(size(y, ndims(y)))
-end
+logitcrossentropy(ŷ::TensorType, y) = Tenferro.logitcrossentropy(ŷ, y; agg=mean)
 
 """
     mse(ŷ, y)
@@ -32,6 +29,16 @@ const LFI = Lux.LossFunctionImpl
 _loss_op(::typeof(LFI.l2_distance_loss), x, y) = abs2.(x .- y)
 _loss_op(::typeof(LFI.l1_distance_loss), x, y) = abs.(x .- y)
 _loss_op(op::F, x, y) where {F} = op.(x, y)
+
+# `CrossEntropyLoss(; logits=Val(true))` with classes along the first dimension and `mean`
+# or `sum` aggregation is one native Tenferro kernel.
+function Lux.compute_cross_entropy(::Val{true}, loss::Lux.CrossEntropyLoss, ŷ::TensorType, ỹ, ϵ)
+    if loss.dims == 1 && (loss.agg === mean || loss.agg === sum) && eltype(ŷ) <: Union{Float32,Float64} &&
+       (!(ỹ isa TensorType) || eltype(ỹ) === eltype(ŷ))
+        return Tenferro.logitcrossentropy(ŷ, ỹ; agg=loss.agg)
+    end
+    return LFI.fused_agg(loss.agg, -, sum(ỹ .* NNlib.logsoftmax(ŷ; dims=loss.dims); dims=loss.dims))
+end
 
 LFI.fused_agg(::typeof(sum), op::OP, x::TensorType) where {OP} = sum(op.(x))
 for Agg in (typeof(sum), typeof(mean))
