@@ -28,12 +28,13 @@ function withgradient(objective::F, model, ps, st, data; backend::TenferroBacken
         ref = _first_tensor(p)
         ref === nothing && throw(ArgumentError("TenferroLux needs at least one floating-point parameter array to differentiate"))
         loss, stₙ, stats = objective(model, p, st, _model_input(ref, data))
-        aux[] = (stₙ, stats)
+        # Tensors of the gradient's context are closed when the gradient call returns.
+        aux[] = (_materialize(stₙ), _materialize(stats))
         return loss
     end
     loss, grads = DI.value_and_gradient(f, backend, ps, DI.Constant(st), DI.Constant(data))
     stₙ, stats = aux[]
-    return loss, grads, _materialize(stₙ), _materialize(stats)
+    return loss, grads, stₙ, stats
 end
 
 function Lux.Training.compute_gradients_impl(
