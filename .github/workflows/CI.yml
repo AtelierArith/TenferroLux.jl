@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: TenferroLux.jl
+      # Tenferro.jl is not registered and needs its tenferro-rs submodule,
+      # so check it out next to this repository, where [sources] expects it.
+      - uses: actions/checkout@v7
+        with:
+          repository: AtelierArith/Tenferro.jl
+          path: Tenferro.jl
+          submodules: recursive
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: julia-actions/cache@v3
+      - name: Instantiate
+        working-directory: TenferroLux.jl
+        run: julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
+      - name: Test
+        working-directory: TenferroLux.jl
+        run: julia --project=test test/runtests.jl

@@ -1,0 +1,33 @@
+name = "TenferroLux"
+uuid = "ce3aaa1f-bd08-48cf-85b3-beed58056435"
+version = "0.1.0"
+authors = ["Satoshi Terasaki <terasakisatoshi.math@gmail.com>"]
+
+[workspace]
+projects = ["test", "examples"]
+
+[deps]
+DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
+Lux = "b2108857-7c20-44ae-9111-449ecde12c47"
+LuxCore = "bb33d45b-7691-41d6-9220-0943567d0623"
+LuxLib = "82251201-b29d-42c6-8e01-566dec8acb11"
+NNlib = "872c559c-99b0-510c-b3b7-b6c96a88d5cd"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Setfield = "efcf1570-3423-57d1-acb7-fd33fddbac46"
+Static = "aedffcd0-7271-4cad-89d0-dc628f76c6d3"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+Tenferro = "d33ea9cf-7ee9-48af-8625-0ce6eefcc2e6"
+
+[sources]
+Tenferro = {path = "../Tenferro.jl"}
+
+[compat]
+DifferentiationInterface = "0.7.22"
+Lux = "1.32.17"
+LuxCore = "1.5.5"
+LuxLib = "1.16.0"
+NNlib = "0.9.61"
+Random = "1.11.0"
+Setfield = "1.2.0"
+Static = "1.4.6"
+Statistics = "1.11.5"

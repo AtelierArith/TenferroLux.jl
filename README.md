@@ -1,0 +1,144 @@
+# TenferroLux.jl
+
+Train [Lux.jl](https://github.com/LuxDL/Lux.jl) models with
+[Tenferro.jl](https://github.com/AtelierArith/Tenferro.jl) automatic differentiation
+(tenferro-rs), through the Lux Training API:
+
+```julia
+using Lux, Optimisers, TenferroLux
+
+model = Chain(Dense(784 => 128, relu), BatchNorm(128), Dropout(0.1), Dense(128 => 10))
+ps, st = Lux.setup(rng, model)
+ts = Training.TrainState(model, ps, st, Adam(1f-3))
+_, loss, _, ts = Training.single_train_step!(AutoTenferro(), CrossEntropyLoss(; logits=Val(true)), (x, y), ts)
+# or AutoTenferroTraced() for tenferro-rs traced graphs
+```
+
+`TenferroLux.withgradient(objective, model, ps, st, data; backend)` returns
+`(loss, grads, st, stats)` for an objective `objective(model, ps, st, data) -> (loss, st, stats)`.
+
+## Setup
+
+Tenferro.jl is not registered and builds a Rust crate from its `tenferro-rs` submodule, so
+TenferroLux expects a Tenferro.jl checkout next to it (`[sources]` points at `../Tenferro.jl`).
+Julia 1.13 and a Rust toolchain are required.
+
+```sh
+git clone --recurse-submodules https://github.com/AtelierArith/Tenferro.jl.git
+git clone https://github.com/AtelierArith/TenferroLux.jl.git
+cd TenferroLux.jl
+julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
+```
+
+The first `using Tenferro` compiles the Rust crate (a few minutes). TenferroLux tracks
+Tenferro.jl `main`; after `git pull` there, run `Pkg.resolve()` so package extensions such as
+`TenferroFunctorsExt` are picked up.
+
+## How it works
+
+- `ps` is differentiated directly as a nested `NamedTuple` with
+  `DifferentiationInterface.value_and_gradient(f, backend, ps, Constant(st), Constant(data))`
+  (`AutoTenferro()` or `AutoTenferroTraced()`); `grads` has the structure of `ps`.
+- Inside the objective, parameters are `EagerTensor`s/`TracedTensor`s. The model input
+  (the first element of `data`) is converted with `Tenferro.constant` to constant tensors
+  of the same context:
+  floating-point arrays, also inside tuples/named tuples/vectors of arrays. Integer and
+  `Bool` arrays (embedding indices, one-hot inputs, masks) stay Julia arrays; targets
+  (the remaining elements of `data`) are passed as they are.
+- States stay plain Julia arrays: running statistics are computed from tensor values with
+  `Array(...)`, dropout masks and RNN initial states are drawn by Lux/LuxLib's own code on
+  plain arrays of the input's size (so the random numbers match the plain-array path), and
+  any tensors left in the returned `st`/`stats` are converted to `Array`s. Tensors are
+  Functors leaves through Tenferro's Functors extension (Functors is loaded by Lux).
+- Lux layers that restrict their input to `x::AbstractArray` (Tenferro tensors are not
+  `AbstractArray`s) get methods for tensor inputs that follow Lux's code. The LuxLib API
+  functions those layers call (`fused_dense_bias_activation`, `bias_activation`,
+  `batchnorm`, `layernorm`, `groupnorm`, `instancenorm`, `dropout`, `alpha_dropout`,
+  `batched_matmul`, `scaled_dot_product_attention`) get tensor methods composed from
+  differentiable Tenferro operations. `Conv`/`ConvTranspose` build their `DenseConvDims`
+  from sizes and call Tenferro's `NNlib.conv`/`NNlib.∇conv_data` directly, then add the
+  bias and apply the activation (LuxLib's `fused_conv_bias_activation` fallback uses
+  `similar` + `conv!`, which tensors do not have); `Upsample` dispatches to Tenferro's
+  `NNlib.upsample_*`; pooling layers, `PixelShuffle`, the containers (incl. `Maxout`) and
+  tuple-of-index `Embedding` (Tenferro's `NNlib.gather`) need no extra methods. Activations are NNlib's, through Tenferro's NNlib
+  extension (`NNlib.fast_act` returns the activation itself for tensors).
+- Lux losses `CrossEntropyLoss(; logits=Val(true))`, `MSELoss`, `MAELoss` (any `agg`) work on
+  tensors, as do the exported `logitcrossentropy` and `mse`.
+
+## Layer coverage
+
+Each supported layer is tested in forward and gradient against Zygote on the same plain-array
+model (Float64, `rtol = 1e-8`; `AlternatePrecision` with Float32 arithmetic inside,
+`rtol = 1e-4`), for both `AutoTenferro()` and `AutoTenferroTraced()`, and in
+training and test mode where the layer has one. States returned by stateful layers are
+compared too. `test/runtests.jl` checks that this table lists every layer type exported by
+Lux.
+
+| Layer | Status | Notes |
+|---|---|---|
+| `Dense` | supported | vector, matrix and N-d inputs, with/without bias |
+| `Scale` | supported | with/without bias |
+| `Bilinear` | supported | tuple input, single input, N-d inputs |
+| `ReshapeLayer`, `FlattenLayer` (both `N`), `SelectDim` (integer and vector index), `NoOpLayer`, `WrappedFunction` | supported | `WrappedFunction` needs a function built from Tenferro operations |
+| `ReverseSequence` | supported | `dim = nothing`, an integer, `TimeLastIndex`, `BatchLastIndex` |
+| `AlternatePrecision` | supported | Float64 model with a Float32 inner layer and vice versa, incl. a stateful inner `BatchNorm`; the input **and the floating-point parameters** are cast to `T` (differentiable `T.(x)`), the output is cast back. Lux's plain-array method casts only the input, so with parameters of the outer type the inner layer computes in `T` here but in the promoted type with plain arrays |
+| `Chain`, `Parallel`, `SkipConnection`, `BranchLayer`, `PairwiseFusion`, `RepeatedLayer` | supported | generic Lux code |
+| `Maxout` | supported | generic Lux code (n-ary `max.`) |
+| `Dropout` (`dims`), `AlphaDropout` (incl. `p = 1`, Lux's `zero.(x)`), `VariationalHiddenDropout` | supported | train/test mode; masks are plain arrays from LuxLib's RNG code |
+| `BatchNorm` | supported | train/test mode, running statistics updated in `st`, `track_stats`, `affine` |
+| `GroupNorm`, `LayerNorm` (`dims`, `affine`), `RMSNorm`, `WeightNorm` | supported | |
+| `InstanceNorm` | supported | with and without `track_stats` |
+| `RNNCell`, `LSTMCell`, `GRUCell` | supported | batched/vector input, explicit carry, trainable initial states, `use_bias` |
+| `Recurrence` | supported | `return_sequence` both, `BatchLastIndex`/`TimeLastIndex`, vector-of-arrays input |
+| `StatefulRecurrentCell` | supported | carry kept in `st` as plain arrays between calls |
+| `BidirectionalRNN` | supported | incl. different backward cell and `merge_mode` |
+| `MultiHeadAttention` | supported | self/cross attention, `is_causal`, Bool mask, attention dropout, different q/k/v dims |
+| `Embedding` | supported | integer, integer array, tuple of integers / index arrays; one-hot `Bool` inputs give `weight * x` (Lux itself rejects one-hot inputs) |
+| `SinusoidalPositionalEmbedding`, `RotaryPositionalEmbedding` (both cache variants) | supported | |
+| `@compact` (`CompactLuxLayer`), `Experimental.DebugLayer`, `Experimental.FrozenLayer` | supported | frozen parameters stay plain arrays mixed with tensors |
+| `Conv` (incl. `CrossCor` = `Conv(...; cross_correlation=true)`) | supported | 1-D/2-D/3-D, stride, asymmetric pad, `SamePad`, dilation, groups, with/without bias, activation, frozen weight |
+| `ConvTranspose` | supported | 1-D/2-D/3-D, stride, pad, `SamePad`, `outpad`, dilation, groups, `cross_correlation`, with/without bias |
+| `Upsample` | supported | `:nearest` (scale number/tuple, `size`), `:bilinear`, `:trilinear` (scale or `size`, `align_corners` both) |
+| `PixelShuffle` | supported | 1-D and 2-D; generic Lux code on Tenferro's `pixel_shuffle` |
+| `MaxPool`, `MeanPool`, `LPPool` | supported | 1-D/2-D/3-D, stride, pad, `SamePad`, dilation; generic Lux code on Tenferro's `PoolDims`/`maxpool`/`meanpool`/`lpnormpool`. `LPPool` gives NaN gradients on all-zero windows and, for odd `p`, needs nonnegative inputs (NNlib throws a `DomainError` on plain arrays too) |
+| `GlobalMaxPool`, `GlobalMeanPool`, `GlobalLPPool`, `AdaptiveMaxPool`, `AdaptiveMeanPool`, `AdaptiveLPPool` | supported | generic Lux code |
+| `FluxLayer`, `SimpleChainsLayer` | not applicable | wrap other frameworks' models |
+
+## Tenferro.jl internals still used
+
+TenferroLux uses only Tenferro's public API (`EagerTensor`, `TracedTensor`, `AutoTenferro`,
+`AutoTenferroTraced`, `Tenferro.constant`, the array/NNlib interface), except
+`Tenferro.EagerScalar`, the (non-public) type of eager scalar results such as `sum(x)`,
+which is dispatched on to convert scalars left in returned states/stats to numbers.
+
+## Limitations
+
+- Needs a Tenferro.jl with `TenferroFunctorsExt` (PR #30). A Manifest resolved against an
+  older Tenferro does not list the extension, tensors are then not Functors leaves and Lux's
+  tree utilities recurse into them; run `Pkg.resolve()` after updating the checkout.
+- At least one floating-point parameter array must be differentiated (the context of the
+  model input is taken from a parameter tensor); a model whose parameters are all frozen
+  throws an `ArgumentError`.
+- `WrappedFunction`/activations must be built from operations Tenferro lowers (NNlib
+  activations, dotted arithmetic, ...); broadcasting an arbitrary closure throws Tenferro's
+  `ArgumentError`.
+- LuxLib's `training = nothing` ("training if inside AD") is treated as training for tensors.
+- Each `Array(...)` of a traced tensor (running statistics) compiles and executes the graph.
+- Tensors are immutable (`similar` throws by design), so LuxLib/Lux helpers that draw random
+  numbers into `similar(x)` (dropout masks, RNN initial states) run on plain proxy arrays of
+  the input's size; the random numbers match the plain-array path.
+
+## Tests and examples
+
+```sh
+julia --project=test test/runtests.jl            # TENFERROLUX_BACKENDS=eager to skip traced
+julia --project=examples examples/mnist_tenferro.jl 1
+julia --project=examples examples/mnist_zygote.jl 1
+julia --project=examples examples/mnist_cnn_tenferro.jl 1 [maxsteps] [eager|traced]
+julia --project=examples examples/mnist_cnn_zygote.jl 1 [maxsteps]
+```
+
+The CNN examples train `Conv(5×5, 1=>8, relu) → MaxPool(2) → Conv(3×3, 8=>16, relu) →
+MaxPool(2) → FlattenLayer → Dense(400=>10)` on 28×28×1×N images.
+
+`[sources]` point at a Tenferro.jl checkout in `../Tenferro.jl` (see Setup).
