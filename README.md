@@ -37,8 +37,10 @@ Tenferro.jl `main`; after `git pull` there, run `Pkg.resolve()` so package exten
 ### GPU
 
 Tenferro.jl can run its eager AD on an NVIDIA GPU (CUDA 12.6+, cuBLAS, cuSOLVER, cuFFT and
-cuTENSOR 2.x; see its README for the library paths). Select the device with the environment
-variable or from Julia before the first tensor is created:
+cuTENSOR 2.x). Tenferro downloads the CUDA and cuTENSOR artifacts on first GPU use (or uses an
+installed toolkit/pip packages), so no `LD_LIBRARY_PATH` or manual cuTENSOR setup is needed.
+Select the device with the environment variable or from Julia before the first tensor is
+created:
 
 ```sh
 TENFERRO_DEVICE=cuda julia --project=examples examples/mnist_tenferro.jl 1
@@ -54,7 +56,8 @@ The training loop itself is unchanged: parameters and the batch are copied to th
 when the gradient call starts and the gradients come back as Julia arrays, so Optimisers.jl
 and the CPU-side data pipeline keep working. The first training step compiles CUDA kernels
 and cuTENSOR plans (seconds); later steps reuse them. `AutoTenferroTraced()` is CPU-only.
-Float32 is recommended.
+Float32 is recommended. CUDA.jl is not used; load either CUDA.jl or the Tenferro CUDA
+backend in a process, not both (their driver stacks conflict).
 
 ## How it works
 
