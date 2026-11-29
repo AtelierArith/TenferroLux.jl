@@ -43,7 +43,8 @@ function train_mnist(backend, lossfn; model=MLP, image=false, nepochs=3, batchsi
     N = size(xtrain, ndims(xtrain))
     rng = Xoshiro(0)
 
-    @printf "backend = %s, tenferro device = %s, initial test accuracy = %.4f\n" nameof(typeof(backend)) Tenferro.device() accuracy(ps, st)
+    device = backend isa AutoZygote ? "cpu (Zygote)" : Tenferro.device()
+    @printf "backend = %s, device = %s, initial test accuracy = %.4f\n" nameof(typeof(backend)) device accuracy(ps, st)
     for epoch in 1:nepochs
         perm = randperm(rng, N)
         losses = Float32[]
