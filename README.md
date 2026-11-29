@@ -58,15 +58,16 @@ and the CPU-side data pipeline keep working. The first training step compiles CU
 and cuTENSOR plans (seconds); later steps reuse them. `AutoTenferroTraced()` is CPU-only.
 Float32 is recommended.
 
-### CUDA.jl arrays (`gpu_device`)
+### CUDA.jl / LuxCUDA arrays (`gpu_device`)
 
-CUDA.jl arrays work too, as long as Tenferro is loaded first:
+CUDA.jl arrays work with the usual LuxCUDA code:
 
 ```julia
-using TenferroLux          # first: loads the system CUDA driver
-using Lux, CUDA, cuDNN, Optimisers
+using Lux, LuxCUDA         # CUDA-first, as existing code writes it
+using TenferroLux
+using Optimisers
 
-dev = gpu_device()         # cuDNN is MLDataDevices' CUDA trigger
+dev = gpu_device()
 ps, st = Lux.setup(rng, model)
 ps, st = dev(ps), dev(st)
 x, y = dev(x), dev(y)
@@ -75,12 +76,22 @@ ts = Training.TrainState(model, ps, st, Adam(1.0f-3))
 Training.single_train_step!(AutoTenferro(), objective, (x, y), ts)
 ```
 
+CUDA-first code needs a one-time driver preference so CUDA.jl and Tenferro share the system
+driver instead of CUDA.jl's bundled one:
+
+```julia
+using Pkg
+Pkg.add("CUDA_Driver_jll")   # must be a direct dependency for the preference to apply
+Pkg.set_preferences!("CUDA_Driver_jll", "compat" => false)
+# restart Julia
+```
+
+Alternatively, load `TenferroLux` before `CUDA`/`LuxCUDA` and no preference is needed.
+
 Passing CuArrays selects the CUDA backend automatically when the device was not chosen
 explicitly, and gradients/states keep the CuArray type, so Optimisers.jl updates the device
 arrays. The values still cross the host on each step (zero-copy interop is not implemented
-yet). `cuDNN` is required by MLDataDevices' `gpu_device()`; `LuxCUDA.jl` also works. Load
-Tenferro/TenferroLux before CUDA: CUDA.jl's bundled driver otherwise shadows the system
-driver tenferro needs.
+yet). `cuDNN` is required by MLDataDevices' `gpu_device()`; `LuxCUDA.jl` provides it.
 
 ## How it works
 

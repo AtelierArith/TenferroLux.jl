@@ -326,3 +326,5 @@ end
 include("cuda.jl")
 # Opt-in CuArray/CUDA.jl check (also needs CUDA.jl and cuDNN in the environment).
 include("cuda_arrays.jl")
+# Opt-in CUDA-first (LuxCUDA) check.
+include("cuda_luxcuda.jl")
