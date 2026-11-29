@@ -324,3 +324,5 @@ end
 
 # Opt-in GPU parity check (skips unless TENFERRO_TEST_CUDA=1 on a CUDA host).
 include("cuda.jl")
+# Opt-in CuArray/CUDA.jl check (also needs CUDA.jl and cuDNN in the environment).
+include("cuda_arrays.jl")

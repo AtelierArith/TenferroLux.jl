@@ -96,6 +96,11 @@ end
 # Statistics for batch/instance normalization: `reduce_dims` of `x` are normalized;
 # running statistics (plain vectors or `nothing`) are used in test mode and updated
 # (as plain arrays, without derivatives) in training mode, as in LuxLib.
+# Running statistics may live on the GPU; the update is carried out on the host and
+# `_like_state` in training.jl moves the result back to the state's array type.
+_host_copy(x::Array) = x
+_host_copy(x::AbstractArray) = Array(x)
+
 function _batch_statistics(x, rμ, rσ², reduce_dims, training::Bool, momentum)
     N = ndims(x)
     shape = ntuple(i -> i == N - 1 ? size(x, N - 1) : 1, N)
@@ -103,7 +108,7 @@ function _batch_statistics(x, rμ, rσ², reduce_dims, training::Bool, momentum)
         μ, σ² = _mean_var(x, reduce_dims)
         return (μ, σ²), (nothing, nothing)
     elseif !training
-        return (reshape(rμ, shape), reshape(rσ², shape)), (rμ, rσ²)
+        return (reshape(_host_copy(rμ), shape), reshape(_host_copy(rσ²), shape)), (rμ, rσ²)
     end
     μ, σ² = _mean_var(x, reduce_dims)
     μₐ, σ²ₐ = _value_array(μ), _value_array(σ²)
@@ -114,8 +119,8 @@ function _batch_statistics(x, rμ, rσ², reduce_dims, training::Bool, momentum)
     m = T(prod(d -> size(x, d), reduce_dims))
     m₁ = momentum
     m₂ = momentum * m / (m - one(m))
-    rμₙ = (1 - m₁) .* rμ .+ m₁ .* vec(μₐ)
-    rσ²ₙ = (1 - m₁) .* rσ² .+ m₂ .* vec(σ²ₐ)
+    rμₙ = (1 - m₁) .* _host_copy(rμ) .+ m₁ .* vec(μₐ)
+    rσ²ₙ = (1 - m₁) .* _host_copy(rσ²) .+ m₂ .* vec(σ²ₐ)
     return (μ, σ²), (rμₙ, rσ²ₙ)
 end
 

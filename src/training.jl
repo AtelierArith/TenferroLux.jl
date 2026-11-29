@@ -34,8 +34,17 @@ function withgradient(objective::F, model, ps, st, data; backend::TenferroBacken
     end
     loss, grads = DI.value_and_gradient(f, backend, ps, DI.Constant(st), DI.Constant(data))
     stₙ, stats = aux[]
+    # Keep states on the device of the input states (running statistics under CUDA).
+    stₙ = _like_state(st, stₙ)
     return loss, grads, stₙ, stats
 end
+
+# A state leaf in the array type of the corresponding input state leaf.
+_like_state(x::AbstractArray, y::AbstractArray) =
+    x isa Array ? y : copyto!(similar(x, eltype(y), size(y)), y)
+_like_state(x::Tuple, y::Tuple) = map(_like_state, x, y)
+_like_state(x::NamedTuple{K}, y::NamedTuple) where {K} = NamedTuple{K}(_like_state(Tuple(x), Tuple(y)))
+_like_state(x, y) = y
 
 function Lux.Training.compute_gradients_impl(
     backend::TenferroBackend, objective::F, data, ts::Lux.Training.TrainState
