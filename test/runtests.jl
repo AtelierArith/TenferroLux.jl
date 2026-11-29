@@ -241,7 +241,7 @@ const RUN_BACKENDS = split(get(ENV, "TENFERROLUX_BACKENDS", "eager,traced"), ","
         ps, st = Lux.setup(Xoshiro(0), model)
         ps, x = _f64(ps), randn(Xoshiro(1), 4, 5)
         w = randn(Xoshiro(2), 3, 5)
-        for backend in (AutoTenferro(), AutoTenferroTraced())
+        for backend in (BACKENDS[b] for b in RUN_BACKENDS)
             empty!(seen)
             loss, g, _, _ = withgradient(objective, model, ps, st, (x, w); backend)
             # Input and Dense output are Float32 inside, so the Dense parameters were cast.
@@ -262,7 +262,7 @@ const RUN_BACKENDS = split(get(ENV, "TENFERROLUX_BACKENDS", "eager,traced"), ","
         idx = [2, 5, 1, 2]
         onehot = Bool[i == j for i in 1:5, j in idx]
         w = randn(Xoshiro(2), 3, 4)
-        for backend in (AutoTenferro(), AutoTenferroTraced())
+        for backend in (BACKENDS[b] for b in RUN_BACKENDS)
             loss, g, _, _ = withgradient(objective, e, ps, st, (onehot, w); backend)
             lref, gref = Zygote.withgradient(p -> objective(e, p, st, (idx, w))[1], ps)
             @test loss ≈ lref
@@ -288,7 +288,7 @@ const RUN_BACKENDS = split(get(ENV, "TENFERROLUX_BACKENDS", "eager,traced"), ","
             MSELoss(; agg=sum) => MSELoss(; agg=sum),
             MAELoss() => MAELoss(),
         ]
-        for backend in (AutoTenferro(), AutoTenferroTraced()), (tf, ref) in losses
+        for backend in (BACKENDS[b] for b in RUN_BACKENDS), (tf, ref) in losses
             obj(lossfn) = (m, p, s, (x, y)) -> (lossfn(first(m(x, p, s)), y), s, (;))
             loss, g, _, _ = withgradient(obj(tf), model, ps, st, (x, y); backend)
             (lref, _, _), back = Zygote.pullback(p -> obj(ref)(model, p, st, (x, y)), ps)

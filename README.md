@@ -148,7 +148,7 @@ array/NNlib interface.
 - LuxLib's `training = nothing` ("training if inside AD") is treated as training for tensors.
 - Each `Array(...)` of a traced tensor (running statistics) compiles and executes the graph.
 - On CUDA, only `AutoTenferro()` is supported (traced graphs are CPU-only). The bridge's
-  fused dense/cross-entropy/window kernels are CPU-only, so those operations use generic
+  fused dense/cross-entropy/activation/window kernels are CPU-only, so those operations use generic
   compositions of core ops on the GPU: correct and differentiable, but slower than the CPU
   kernels. Parameters stay Julia arrays and cross the bus once per step; a device-resident
   parameter workspace is not implemented yet.

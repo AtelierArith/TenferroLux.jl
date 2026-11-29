@@ -30,6 +30,7 @@ else
         ps, st = Lux.setup(Xoshiro(22), model)
         objective(m, p, s, (x, y)) = (logitcrossentropy(first(m(x, p, s)), y), s, (;))
 
+        Tenferro.set_device!(:cpu)
         loss_cpu, grads_cpu, _, _ = withgradient(objective, model, ps, st, (x, y))
         Tenferro.set_device!(:cuda)
         loss_gpu, grads_gpu, _, _ = withgradient(objective, model, ps, st, (x, y))
