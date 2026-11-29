@@ -321,3 +321,6 @@ const RUN_BACKENDS = split(get(ENV, "TENFERROLUX_BACKENDS", "eager,traced"), ","
         @test size(ŷ) == (3, 16)
     end
 end
+
+# Opt-in GPU parity check (skips unless TENFERRO_TEST_CUDA=1 on a CUDA host).
+include("cuda.jl")

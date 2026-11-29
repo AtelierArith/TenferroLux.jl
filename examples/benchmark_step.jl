@@ -34,15 +34,21 @@ end
 
 report(name, (med, mn)) = (@printf("  %-22s median %8.3f ms  min %8.3f ms\n", name, med, mn); flush(stdout))
 
-for nt in THREADS
+const DEVICE = Tenferro.device()
+# Thread counts apply to the CPU engine; the CUDA engine runs one configuration and
+# the traced backend is CPU-only.
+const RUNS = DEVICE === :cpu ? THREADS : [1]
+const BACKENDS = DEVICE === :cpu ? (AutoTenferro(), AutoTenferroTraced()) : (AutoTenferro(),)
+
+for nt in RUNS
     BLAS.set_num_threads(nt)
     Tenferro.set_num_threads(nt)
-    @printf "threads = %d (BLAS %d, Tenferro %d, Julia %d)\n" nt BLAS.get_num_threads() Tenferro.num_threads() Threads.nthreads()
+    @printf "device = %s, threads = %d (BLAS %d, Tenferro %d, Julia %d)\n" DEVICE nt BLAS.get_num_threads() Tenferro.num_threads() Threads.nthreads()
     for (name, model, x, n) in (("MLP", MLP, X, 200), ("CNN", CNN, XI, 30))
         ps, st = Lux.setup(Xoshiro(42), model)
         println(" ", name)
         report("Zygote", timeit(() -> Zygote.withgradient(p -> first(objective(model, p, st, (x, Y))), ps); n))
-        for backend in (AutoTenferro(), AutoTenferroTraced())
+        for backend in BACKENDS
             report(string(nameof(typeof(backend))),
                    timeit(() -> TenferroLux.withgradient(objective, model, ps, st, (x, Y); backend); n))
         end

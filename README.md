@@ -34,6 +34,28 @@ The first `using Tenferro` compiles the Rust crate (a few minutes). TenferroLux 
 Tenferro.jl `main`; after `git pull` there, run `Pkg.resolve()` so package extensions such as
 `TenferroFunctorsExt` are picked up.
 
+### GPU
+
+Tenferro.jl can run its eager AD on an NVIDIA GPU (CUDA 12.6+, cuBLAS, cuSOLVER, cuFFT and
+cuTENSOR 2.x; see its README for the library paths). Select the device with the environment
+variable or from Julia before the first tensor is created:
+
+```sh
+TENFERRO_DEVICE=cuda julia --project=examples examples/mnist_tenferro.jl 1
+TENFERRO_DEVICE=cuda julia --project=examples examples/mnist_cnn_tenferro.jl 1 [maxsteps]
+```
+
+```julia
+using Tenferro
+Tenferro.set_device!(:cuda)   # or set_device!(:cuda, 1)
+```
+
+The training loop itself is unchanged: parameters and the batch are copied to the device
+when the gradient call starts and the gradients come back as Julia arrays, so Optimisers.jl
+and the CPU-side data pipeline keep working. The first training step compiles CUDA kernels
+and cuTENSOR plans (seconds); later steps reuse them. `AutoTenferroTraced()` is CPU-only.
+Float32 is recommended.
+
 ## How it works
 
 - `ps` is differentiated directly as a nested `NamedTuple` with
@@ -125,6 +147,11 @@ array/NNlib interface.
   `ArgumentError`.
 - LuxLib's `training = nothing` ("training if inside AD") is treated as training for tensors.
 - Each `Array(...)` of a traced tensor (running statistics) compiles and executes the graph.
+- On CUDA, only `AutoTenferro()` is supported (traced graphs are CPU-only). The bridge's
+  fused dense/cross-entropy/window kernels are CPU-only, so those operations use generic
+  compositions of core ops on the GPU: correct and differentiable, but slower than the CPU
+  kernels. Parameters stay Julia arrays and cross the bus once per step; a device-resident
+  parameter workspace is not implemented yet.
 - Tensors are immutable (`similar` throws by design), so LuxLib/Lux helpers that draw random
   numbers into `similar(x)` (dropout masks, RNN initial states) run on plain proxy arrays of
   the input's size; the random numbers match the plain-array path.
@@ -133,11 +160,14 @@ array/NNlib interface.
 
 ```sh
 julia --project=test test/runtests.jl            # TENFERROLUX_BACKENDS=eager to skip traced
-julia --project=examples examples/mnist_tenferro.jl 1
-julia --project=examples examples/mnist_zygote.jl 1
+julia --project=examples examples/mnist_tenferro.jl 1 [maxsteps]
+julia --project=examples examples/mnist_zygote.jl 1 [maxsteps]
 julia --project=examples examples/mnist_cnn_tenferro.jl 1 [maxsteps] [eager|traced]
 julia --project=examples examples/mnist_cnn_zygote.jl 1 [maxsteps]
 ```
+
+Add `TENFERRO_DEVICE=cuda` to run the Tenferro examples on a GPU, and
+`TENFERRO_TEST_CUDA=1 julia --project=test test/cuda.jl` for the parity test.
 
 The CNN examples train `Conv(5×5, 1=>8, relu) → MaxPool(2) → Conv(3×3, 8=>16, relu) →
 MaxPool(2) → FlattenLayer → Dense(400=>10)` on 28×28×1×N images.

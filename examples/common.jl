@@ -3,6 +3,7 @@
 ENV["DATADEPS_ALWAYS_ACCEPT"] = "true"
 
 using Lux, Random, Optimisers, Statistics, Printf
+import Tenferro
 using MLDatasets: MNIST
 using OneHotArrays: onehotbatch, onecold
 
@@ -42,7 +43,7 @@ function train_mnist(backend, lossfn; model=MLP, image=false, nepochs=3, batchsi
     N = size(xtrain, ndims(xtrain))
     rng = Xoshiro(0)
 
-    @printf "backend = %s, initial test accuracy = %.4f\n" nameof(typeof(backend)) accuracy(ps, st)
+    @printf "backend = %s, tenferro device = %s, initial test accuracy = %.4f\n" nameof(typeof(backend)) Tenferro.device() accuracy(ps, st)
     for epoch in 1:nepochs
         perm = randperm(rng, N)
         losses = Float32[]
