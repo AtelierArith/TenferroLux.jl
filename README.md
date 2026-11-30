@@ -86,7 +86,10 @@ Pkg.set_preferences!("CUDA_Driver_jll", "compat" => false)
 # restart Julia
 ```
 
-Alternatively, load `TenferroLux` before `CUDA`/`LuxCUDA` and no preference is needed.
+**This is required once per project.** The setting is stored in the project's
+`LocalPreferences.toml` (next to its `Project.toml`), not globally, so every project that uses
+CUDA-first code needs it once. Projects that only load `TenferroLux` before
+`CUDA`/`LuxCUDA` do not need it.
 
 Passing CuArrays selects the CUDA backend automatically when the device was not chosen
 explicitly, and gradients/states keep the CuArray type, so Optimisers.jl updates the device
@@ -104,11 +107,13 @@ yet). `cuDNN` is required by MLDataDevices' `gpu_device()`; `LuxCUDA.jl` provide
   floating-point arrays, also inside tuples/named tuples/vectors of arrays. Integer and
   `Bool` arrays (embedding indices, one-hot inputs, masks) stay Julia arrays; targets
   (the remaining elements of `data`) are passed as they are.
-- States stay plain Julia arrays: running statistics are computed from tensor values with
-  `Array(...)`, dropout masks and RNN initial states are drawn by Lux/LuxLib's own code on
-  plain arrays of the input's size (so the random numbers match the plain-array path), and
-  any tensors left in the returned `st`/`stats` are converted to `Array`s. Tensors are
-  Functors leaves through Tenferro's Functors extension (Functors is loaded by Lux).
+- States keep their array type across calls. Running statistics are computed from tensor
+  values with `Array(...)` inside the differentiated function, and `withgradient` converts
+  the returned `st`/`stats` back to the array type of the input states, so `CuArray` states
+  stay on the device. Dropout masks and RNN initial states are drawn by Lux/LuxLib's own
+  code on plain proxy arrays of the input's size (so the random numbers match the
+  plain-array path). Tensors are Functors leaves through Tenferro's Functors extension
+  (Functors is loaded by Lux).
 - Lux layers that restrict their input to `x::AbstractArray` (Tenferro tensors are not
   `AbstractArray`s) get methods for tensor inputs that follow Lux's code. The LuxLib API
   functions those layers call (`fused_dense_bias_activation`, `bias_activation`,
@@ -187,8 +192,8 @@ array/NNlib interface.
 - On CUDA, only `AutoTenferro()` is supported (traced graphs are CPU-only). The bridge's
   fused dense/cross-entropy/activation/window kernels are CPU-only, so those operations use generic
   compositions of core ops on the GPU: correct and differentiable, but slower than the CPU
-  kernels. Parameters stay Julia arrays and cross the bus once per step; a device-resident
-  parameter workspace is not implemented yet.
+  kernels. Parameters and states keep their array type (`Array` or `CuArray`) and cross the
+  bus once per step; a device-resident parameter workspace is not implemented yet.
 - Tensors are immutable (`similar` throws by design), so LuxLib/Lux helpers that draw random
   numbers into `similar(x)` (dropout masks, RNN initial states) run on plain proxy arrays of
   the input's size; the random numbers match the plain-array path.
@@ -203,8 +208,17 @@ julia --project=examples examples/mnist_cnn_tenferro.jl 1 [maxsteps] [eager|trac
 julia --project=examples examples/mnist_cnn_zygote.jl 1 [maxsteps]
 ```
 
-Add `TENFERRO_DEVICE=cuda` to run the Tenferro examples on a GPU, and
-`TENFERRO_TEST_CUDA=1 julia --project=test test/cuda.jl` for the parity test.
+Add `TENFERRO_DEVICE=cuda` to run the Tenferro examples on a GPU. The CUDA tests are
+opt-in:
+
+```sh
+TENFERRO_TEST_CUDA=1 julia --project=test test/cuda.jl        # host-array parity
+TENFERRO_TEST_CUDA=1 julia --project=test test/cuda_arrays.jl # CuArray/gpu_device (needs CUDA.jl + cuDNN)
+TENFERRO_TEST_CUDA=1 julia --project=test test/cuda_luxcuda.jl # CUDA-first LuxCUDA
+```
+
+`cuda_arrays.jl` loads TenferroLux before CUDA.jl, so it works without the driver preference;
+`cuda_luxcuda.jl` loads LuxCUDA first and needs the preference described above.
 
 The CNN examples train `Conv(5×5, 1=>8, relu) → MaxPool(2) → Conv(3×3, 8=>16, relu) →
 MaxPool(2) → FlattenLayer → Dense(400=>10)` on 28×28×1×N images.
