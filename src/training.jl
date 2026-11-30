@@ -29,7 +29,13 @@ function withgradient(objective::F, model, ps, st, data; backend::TenferroBacken
         ref === nothing && throw(ArgumentError("TenferroLux needs at least one floating-point parameter array to differentiate"))
         loss, stₙ, stats = objective(model, p, st, _model_input(ref, data))
         # Tensors of the gradient's context are closed when the gradient call returns.
-        aux[] = (_materialize(stₙ), _materialize(stats))
+        # A device state is copied into the matching CuArray before that close.
+        st_out = try
+            _materialize_like(stₙ, st)
+        catch
+            _materialize(stₙ)
+        end
+        aux[] = (st_out, _materialize(stats))
         return loss
     end
     loss, grads = DI.value_and_gradient(f, backend, ps, DI.Constant(st), DI.Constant(data))
@@ -39,9 +45,18 @@ function withgradient(objective::F, model, ps, st, data; backend::TenferroBacken
     return loss, grads, stₙ, stats
 end
 
+# Materialize returned state tensors into the array type of the input states.
+# `EagerTensor` + GPU destination goes device-to-device; everything else uses Array.
+_materialize_like(x::EagerTensor, dest::AbstractGPUArray) =
+    Tenferro.copy_to_device!(x, dest) ? dest : Array(x)
+_materialize_like(x::TensorType, dest) = Array(x)
+_materialize_like(x::Union{Tuple,NamedTuple}, dest::Union{Tuple,NamedTuple}) =
+    map(_materialize_like, x, dest)
+_materialize_like(x, dest) = _materialize(x)
+
 # A state leaf in the array type of the corresponding input state leaf.
 _like_state(x::AbstractArray, y::AbstractArray) =
-    x isa Array ? y : copyto!(similar(x, eltype(y), size(y)), y)
+    x isa Array || y isa typeof(x) ? y : copyto!(similar(x, eltype(y), size(y)), y)
 _like_state(x::Tuple, y::Tuple) = map(_like_state, x, y)
 _like_state(x::NamedTuple{K}, y::NamedTuple) where {K} = NamedTuple{K}(_like_state(Tuple(x), Tuple(y)))
 _like_state(x, y) = y

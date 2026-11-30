@@ -52,11 +52,13 @@ using Tenferro
 Tenferro.set_device!(:cuda)   # or set_device!(:cuda, 1)
 ```
 
-The training loop itself is unchanged: parameters and the batch are copied to the device
-when the gradient call starts and the gradients come back as Julia arrays, so Optimisers.jl
-and the CPU-side data pipeline keep working. The first training step compiles CUDA kernels
-and cuTENSOR plans (seconds); later steps reuse them. `AutoTenferroTraced()` is CPU-only.
-Float32 is recommended.
+The training loop itself is unchanged. With host arrays, parameters and the batch are
+uploaded when the gradient call starts and the gradients come back as Julia arrays; with
+`CuArray` parameters and data, contiguous arrays are copied device-to-device and gradients
+stay `CuArray`s, so Optimisers.jl updates the device arrays without a host round trip.
+`Tenferro.transfer_stats()` reports the device and host-fallback counts. The first training
+step compiles CUDA kernels and cuTENSOR plans (seconds); later steps reuse them.
+`AutoTenferroTraced()` is CPU-only. Float32 is recommended.
 
 ### CUDA.jl / LuxCUDA arrays (`gpu_device`)
 
@@ -92,9 +94,11 @@ CUDA-first code needs it once. Projects that only load `TenferroLux` before
 `CUDA`/`LuxCUDA` do not need it.
 
 Passing CuArrays selects the CUDA backend automatically when the device was not chosen
-explicitly, and gradients/states keep the CuArray type, so Optimisers.jl updates the device
-arrays. The values still cross the host on each step (zero-copy interop is not implemented
-yet). `cuDNN` is required by MLDataDevices' `gpu_device()`; `LuxCUDA.jl` provides it.
+explicitly. Contiguous CuArrays are copied device-to-device (inputs/constants and gradients);
+non-contiguous views and host states use the host path. Gradients/states keep the CuArray type,
+so Optimisers.jl updates the device arrays. Borrowing the CuArray allocation without any copy
+(zero-copy interop) still needs an upstream tenferro-rs API. `cuDNN` is required by
+MLDataDevices' `gpu_device()`; `LuxCUDA.jl` provides it.
 
 ## How it works
 

@@ -54,10 +54,12 @@ The first `using Tenferro` compiles the Rust crate. After Tenferro changes, run
 
 - Tenferro owns the CUDA engine and the CUDA libraries. Do not add CUDA.jl as a package
   dependency (LuxCUDA/CUDA.jl are only test/example environments).
-- `CuArray` parameters, states and inputs are supported. `withgradient` converts states back to
+- `CuArray` parameters, states and inputs are supported. Contiguous CuArrays use Tenferro's
+  device-to-device path for inputs/constants and gradients (`Tenferro.transfer_stats()`); host
+  states and non-contiguous views fall back to the host. `withgradient` converts states back to
   the input state's array type (`CuArray` stays on the device), and gradients come back in the
-  parameter array type. Keep `_like_state`/`_match_inputs` behavior when touching training or
-  autodiff paths.
+  parameter array type. Keep `_like_state`/`_materialize_like`/`_match_inputs` behavior when
+  touching training or autodiff paths. Zero-copy borrowing is pending upstream.
 - The BatchNorm/InstanceNorm running-statistic update runs on the host (`_host_copy`) before
   the state is converted back; a `CuArray` mixed with a host mean must not reach a kernel.
 - Tenferro's fused dense/xent/activation/window kernels are CPU-only; the GPU uses generic

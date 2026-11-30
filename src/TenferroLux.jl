@@ -5,8 +5,9 @@ Glue between [Lux.jl](https://github.com/LuxDL/Lux.jl) and Tenferro.jl: train Lu
 with `AutoTenferro()` (eager tenferro-rs AD) or `AutoTenferroTraced()` (traced graphs).
 
 Inside a gradient computation the parameters are `EagerTensor`s/`TracedTensor`s, the
-floating-point model input is a constant tensor of the same context, and states stay plain
-Julia arrays. This package adds the Lux layer and LuxLib methods that Lux restricts to
+floating-point model input is a constant tensor of the same context, and states are
+materialized during the call and returned in the input state's array type (`Array` or
+`CuArray`). This package adds the Lux layer and LuxLib methods that Lux restricts to
 `AbstractArray` (Tenferro tensors are not `AbstractArray`s), written with differentiable
 Tenferro operations.
 """
@@ -22,6 +23,7 @@ using Setfield: @set!
 using Static: Static
 using Statistics: Statistics, mean, var
 using Tenferro: Tenferro, AutoTenferro, AutoTenferroTraced, EagerTensor, TracedTensor
+using GPUArraysCore: AbstractGPUArray
 
 export AutoTenferro, AutoTenferroTraced, logitcrossentropy, mse
 

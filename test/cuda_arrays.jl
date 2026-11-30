@@ -12,26 +12,39 @@ if !CUDA_ARRAY_TESTS
 else
     using CUDA, cuDNN, Lux, Optimisers
     using TenferroLux: withgradient
+    import Tenferro
 
     @testset "CuArray training" begin
         dev = gpu_device()
         model = Chain(Dense(8 => 4, relu), BatchNorm(4), Dense(4 => 3))
-        ps, st = Lux.setup(Xoshiro(1), model)
-        ps = dev(ps)
-        st = dev(st)
+        ps0, st0 = Lux.setup(Xoshiro(1), model)
+        ps = dev(ps0)
+        st = dev(st0)
         @test ps.layer_1.weight isa CuArray
 
-        x = dev(randn(Xoshiro(2), Float32, 8, 5))
+        x0 = randn(Xoshiro(2), Float32, 8, 5)
         y0 = zeros(Float32, 3, 5)
         for j in 1:5
             y0[(j - 1) % 3 + 1, j] = 1
         end
+        x = dev(x0)
         y = dev(y0)
 
         objective(m, p, s, (x, y)) = (logitcrossentropy(first(m(x, p, s)), y), s, (;))
+
+        Tenferro.set_device!(:cpu)
+        loss_cpu, grads_cpu, _, _ = withgradient(objective, model, ps0, st0, (x0, y0))
+        Tenferro.set_device!(:cuda)
+        Tenferro.reset_transfer_stats!()
         loss, grads, states, _ = withgradient(objective, model, ps, st, (x, y))
+        stats = Tenferro.transfer_stats()
+        @test stats.device_inputs > 0
+        @test stats.device_gradients > 0
+        @test stats.host_fallbacks == 0
         @test grads.layer_1.weight isa CuArray
         @test loss isa Float32
+        @test loss ≈ loss_cpu rtol = 1e-4
+        @test Array(grads.layer_1.weight) ≈ grads_cpu.layer_1.weight rtol = 1e-4
         @test states.layer_1 isa NamedTuple
 
         ts = Training.TrainState(model, ps, st, Adam(1.0f-3))
