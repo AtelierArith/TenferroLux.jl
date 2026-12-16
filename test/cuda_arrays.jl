@@ -52,5 +52,6 @@ else
         @test result[4].parameters.layer_1.weight isa CuArray
         @test result[4].states.layer_2.running_mean isa CuArray
         @test result[2] isa Float32
+        @test Tenferro.trim_cuda_pool!() === nothing
     end
 end

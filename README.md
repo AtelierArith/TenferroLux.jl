@@ -98,7 +98,10 @@ explicitly. Contiguous CuArrays are copied device-to-device (inputs/constants an
 non-contiguous views and host states use the host path. Gradients/states keep the CuArray type,
 so Optimisers.jl updates the device arrays. Borrowing the CuArray allocation without any copy
 (zero-copy interop) still needs an upstream tenferro-rs API. `cuDNN` is required by
-MLDataDevices' `gpu_device()`; `LuxCUDA.jl` provides it.
+MLDataDevices' `gpu_device()`; `LuxCUDA.jl` provides it. Under tenferro-rs 0.14, CUDA defaults
+to the coalescing VMM caching allocator (`vmm`), which retains freed blocks for reuse; call
+`Tenferro.trim_cuda_pool!()` to release idle cached GPU memory back to CUDA.jl, or set
+`TENFERRO_CUDA_ALLOCATOR=pool` before opening the CUDA engine.
 
 ## How it works
 
@@ -194,10 +197,12 @@ array/NNlib interface.
 - LuxLib's `training = nothing` ("training if inside AD") is treated as training for tensors.
 - Each `Array(...)` of a traced tensor (running statistics) compiles and executes the graph.
 - On CUDA, only `AutoTenferro()` is supported (traced graphs are CPU-only). The bridge's
-  fused dense/cross-entropy/activation/window kernels are CPU-only, so those operations use generic
-  compositions of core ops on the GPU: correct and differentiable, but slower than the CPU
-  kernels. Parameters and states keep their array type (`Array` or `CuArray`) and cross the
-  bus once per step; a device-resident parameter workspace is not implemented yet.
+  fused dense/cross-entropy/ReLU/window kernels are CPU-only, so those operations use generic
+  compositions of core ops on the GPU (`sigmoid`, `swish`, `softplus`, `gelu_erf` and
+  `gelu_tanh` run directly through tenferro-rs on CUDA): correct and differentiable, though
+  the composed paths are slower than the CPU kernels. Parameters and states keep their array
+  type (`Array` or `CuArray`) and cross the bus once per step; a device-resident parameter
+  workspace is not implemented yet.
 - Tensors are immutable (`similar` throws by design), so LuxLib/Lux helpers that draw random
   numbers into `similar(x)` (dropout masks, RNN initial states) run on plain proxy arrays of
   the input's size; the random numbers match the plain-array path.

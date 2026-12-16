@@ -62,8 +62,13 @@ The first `using Tenferro` compiles the Rust crate. After Tenferro changes, run
   touching training or autodiff paths. Zero-copy borrowing is pending upstream.
 - The BatchNorm/InstanceNorm running-statistic update runs on the host (`_host_copy`) before
   the state is converted back; a `CuArray` mixed with a host mean must not reach a kernel.
-- Tenferro's fused dense/xent/activation/window kernels are CPU-only; the GPU uses generic
-  compositions. Do not gate layer coverage on the CPU-only fused paths.
+- Tenferro's fused dense/xent/ReLU/window kernels are CPU-only; the GPU uses generic
+  compositions (`sigmoid`, `swish`, `softplus`, `gelu_erf` and `gelu_tanh` run natively
+  through tenferro-rs on CUDA as well). Do not gate layer coverage on the CPU-only fused paths.
+- Tenferro defaults to tenferro-rs 0.14's coalescing VMM caching allocator
+  (`TENFERRO_CUDA_ALLOCATOR=vmm`), which retains freed device blocks for reuse. When sharing
+  GPU memory with CUDA.jl / LuxCUDA, call `Tenferro.trim_cuda_pool!()` to release idle cached
+  pages, or set `TENFERRO_CUDA_ALLOCATOR=pool` before opening the CUDA engine.
 - CUDA-first code (existing `using Lux, LuxCUDA` order) needs the one-time, per-project
   `CUDA_Driver_jll` `compat = false` preference (direct dependency; stored in the project's
   `LocalPreferences.toml`) so CUDA.jl and Tenferro share the system driver; otherwise
