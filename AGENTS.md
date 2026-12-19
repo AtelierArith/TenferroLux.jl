@@ -24,7 +24,7 @@ the same plain-array model.
 ## Setup
 
 Tenferro.jl is not registered: keep a checkout at `../Tenferro.jl` (the `[sources]` entry).
-Julia 1.13+ and a Rust toolchain.
+Its tenferro-rs submodule is pinned to v0.15.0. Use Julia 1.13+ and a Rust toolchain.
 
 ```sh
 julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
@@ -65,7 +65,7 @@ The first `using Tenferro` compiles the Rust crate. After Tenferro changes, run
 - Tenferro's fused dense/xent/ReLU/window kernels are CPU-only; the GPU uses generic
   compositions (`sigmoid`, `swish`, `softplus`, `gelu_erf` and `gelu_tanh` run natively
   through tenferro-rs on CUDA as well). Do not gate layer coverage on the CPU-only fused paths.
-- Tenferro defaults to tenferro-rs 0.14's coalescing VMM caching allocator
+- Tenferro defaults to tenferro-rs's coalescing VMM caching allocator
   (`TENFERRO_CUDA_ALLOCATOR=vmm`), which retains freed device blocks for reuse. When sharing
   GPU memory with CUDA.jl / LuxCUDA, call `Tenferro.trim_cuda_pool!()` to release idle cached
   pages, or set `TENFERRO_CUDA_ALLOCATOR=pool` before opening the CUDA engine.
