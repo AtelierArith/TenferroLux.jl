@@ -31,8 +31,8 @@ julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
 ```
 
 The first `using Tenferro` compiles the Rust crate (a few minutes). TenferroLux tracks
-Tenferro.jl `main`; after `git pull` there, run `Pkg.resolve()` so package extensions such as
-`TenferroFunctorsExt` are picked up.
+Tenferro.jl `main` with tenferro-rs v0.15.0. After updating the Tenferro.jl checkout and its
+submodule, run `Pkg.resolve()` so package extensions such as `TenferroFunctorsExt` are picked up.
 
 ### GPU
 
@@ -98,9 +98,9 @@ explicitly. Contiguous CuArrays are copied device-to-device (inputs/constants an
 non-contiguous views and host states use the host path. Gradients/states keep the CuArray type,
 so Optimisers.jl updates the device arrays. Borrowing the CuArray allocation without any copy
 (zero-copy interop) still needs an upstream tenferro-rs API. `cuDNN` is required by
-MLDataDevices' `gpu_device()`; `LuxCUDA.jl` provides it. Under tenferro-rs 0.14, CUDA defaults
-to the coalescing VMM caching allocator (`vmm`), which retains freed blocks for reuse; call
-`Tenferro.trim_cuda_pool!()` to release idle cached GPU memory back to CUDA.jl, or set
+MLDataDevices' `gpu_device()` and is provided by `LuxCUDA.jl`. CUDA defaults to the coalescing
+VMM caching allocator (`vmm`), which retains freed blocks for reuse. Call
+`Tenferro.trim_cuda_pool!()` to release idle cached GPU memory back to CUDA.jl or set
 `TENFERRO_CUDA_ALLOCATOR=pool` before opening the CUDA engine.
 
 ## How it works
@@ -233,3 +233,27 @@ The CNN examples train `Conv(5×5, 1=>8, relu) → MaxPool(2) → Conv(3×3, 8=>
 MaxPool(2) → FlattenLayer → Dense(400=>10)` on 28×28×1×N images.
 
 `[sources]` point at a Tenferro.jl checkout in `../Tenferro.jl` (see Setup).
+
+### CPU benchmarks
+
+For the MNIST CNN with `AutoTenferroTraced()`, start with these settings before warm-up.
+
+```julia
+using LinearAlgebra, Tenferro
+
+BLAS.set_num_threads(1)
+Tenferro.set_num_threads(4)
+```
+
+With tenferro-rs v0.15.0 on an Intel Core i9-9900K, a batch of 512 Float32 images
+took about 39 ms per `withgradient` call with this setup and 55–57 ms with both
+thread counts set to eight.
+
+[benchmark_step.jl](examples/benchmark_step.jl) defaults to four Tenferro workers
+and a batch of 128. BLAS uses one thread throughout, including the Zygote runs.
+Optional positional arguments set the Tenferro worker counts to benchmark.
+To run the batch of 512 described above, use the following command from the project root.
+
+```sh
+TENFERROLUX_BATCH_SIZE=512 julia --threads=1 --project=examples examples/benchmark_step.jl
+```
