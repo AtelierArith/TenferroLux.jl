@@ -38,7 +38,8 @@ else
         Tenferro.reset_transfer_stats!()
         loss, grads, states, _ = withgradient(objective, model, ps, st, (x, y))
         stats = Tenferro.transfer_stats()
-        @test stats.device_inputs > 0
+        @test stats.borrowed_inputs > 0
+        @test stats.device_inputs == 0
         @test stats.device_gradients > 0
         @test stats.host_fallbacks == 0
         @test grads.layer_1.weight isa CuArray

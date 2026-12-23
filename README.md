@@ -54,10 +54,12 @@ Tenferro.set_device!(:cuda)   # or set_device!(:cuda, 1)
 
 The training loop itself is unchanged. With host arrays, parameters and the batch are
 uploaded when the gradient call starts and the gradients come back as Julia arrays; with
-`CuArray` parameters and data, contiguous arrays are copied device-to-device and gradients
-stay `CuArray`s, so Optimisers.jl updates the device arrays without a host round trip.
-`Tenferro.transfer_stats()` reports the device and host-fallback counts. The first training
-step compiles CUDA kernels and cuTENSOR plans (seconds); later steps reuse them.
+`CuArray` parameters and data, contiguous arrays are borrowed read-only through DLPack
+(zero-copy, no fresh device allocation) and gradients stay `CuArray`s, so Optimisers.jl
+updates the device arrays in place without a host round trip. `withgradient` synchronizes
+and releases the borrowed arrays before returning. `Tenferro.transfer_stats()` reports
+`borrowed_inputs` and the device/host-fallback counts. The first training step compiles
+CUDA kernels and cuTENSOR plans (seconds); later steps reuse them.
 `AutoTenferroTraced()` is CPU-only. Float32 is recommended.
 
 ### CUDA.jl / LuxCUDA arrays (`gpu_device`)
@@ -94,12 +96,13 @@ CUDA-first code needs it once. Projects that only load `TenferroLux` before
 `CUDA`/`LuxCUDA` do not need it.
 
 Passing CuArrays selects the CUDA backend automatically when the device was not chosen
-explicitly. Contiguous CuArrays are copied device-to-device (inputs/constants and gradients);
-non-contiguous views and host states use the host path. Gradients/states keep the CuArray type,
-so Optimisers.jl updates the device arrays. Borrowing the CuArray allocation without any copy
-(zero-copy interop) still needs an upstream tenferro-rs API. `cuDNN` is required by
-MLDataDevices' `gpu_device()` and is provided by `LuxCUDA.jl`. CUDA defaults to the coalescing
-VMM caching allocator (`vmm`), which retains freed blocks for reuse. Call
+explicitly. Contiguous CuArrays on the selected device are imported as read-only borrowed
+buffers through DLPack (no copy, no fresh device allocation); gradients are copied
+device-to-device, and non-contiguous views and host states use the host path.
+Gradients/states keep the CuArray type, so Optimisers.jl updates the device arrays in place.
+`withgradient` synchronizes and releases the borrowed arrays before returning. `cuDNN` is
+required by MLDataDevices' `gpu_device()` and is provided by `LuxCUDA.jl`. CUDA defaults to
+the coalescing VMM caching allocator (`vmm`), which retains freed blocks for reuse. Call
 `Tenferro.trim_cuda_pool!()` to release idle cached GPU memory back to CUDA.jl or set
 `TENFERRO_CUDA_ALLOCATOR=pool` before opening the CUDA engine.
 
