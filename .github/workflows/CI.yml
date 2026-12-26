@@ -28,7 +28,14 @@ jobs:
         with:
           version: '1'
       - uses: dtolnay/rust-toolchain@stable
+      # A RustCall image built with another Rust toolchain cannot be loaded.
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: tenferrolux-dependencies
+          cache-compiled: false
+          cache-scratchspaces: false
+          cache-objcache: false
+          delete-old-caches: false
       - name: Instantiate
         working-directory: TenferroLux.jl
         run: julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
