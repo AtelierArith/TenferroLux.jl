@@ -31,7 +31,7 @@ julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
 ```
 
 The first `using Tenferro` compiles the Rust crate (a few minutes). TenferroLux tracks
-Tenferro.jl `main` with tenferro-rs v0.15.0. After updating the Tenferro.jl checkout and its
+Tenferro.jl `main` with tenferro-rs v0.17.0. After updating the Tenferro.jl checkout and its
 submodule, run `Pkg.resolve()` so package extensions such as `TenferroFunctorsExt` are picked up.
 
 ### GPU

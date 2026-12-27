@@ -24,7 +24,7 @@ the same plain-array model.
 ## Setup
 
 Tenferro.jl is not registered: keep a checkout at `../Tenferro.jl` (the `[sources]` entry).
-Its tenferro-rs submodule is pinned to v0.15.0. Use Julia 1.13+ and a Rust toolchain.
+Its tenferro-rs submodule is pinned to v0.17.0. Use Julia 1.13+ and a Rust toolchain.
 
 ```sh
 julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
