@@ -36,9 +36,12 @@ jobs:
           cache-scratchspaces: false
           cache-objcache: false
           delete-old-caches: false
-      - name: Instantiate
+      - name: Instantiate and build RustCall
         working-directory: TenferroLux.jl
-        run: julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true)'
+        # Cached sources omit RustCall's scratch binaries. Build the extractor
+        # before precompiling Tenferro, which needs it to generate bindings.
+        run: |
+          julia --project -e 'using Pkg; Pkg.instantiate(; workspace=true, allow_autoprecomp=false); Pkg.build("RustCall")'
       - name: Test
         working-directory: TenferroLux.jl
         run: julia --project=test test/runtests.jl
